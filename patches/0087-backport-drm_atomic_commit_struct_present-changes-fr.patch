@@ -1,100 +1,54 @@
-From cce86df23ff34cf8945ec8eadaa9e9644c416d9d Mon Sep 17 00:00:00 2001
-From: Fede2782 <78815152+Fede2782@users.noreply.github.com>
-Date: Sun, 13 Sep 2026 19:35:32 +0200
-Subject: [PATCH] nvidia 470xx fix linux 7.2.v5
+From fe6991e9b90a44fa218a5388099fbfb5eeaf7059 Mon Sep 17 00:00:00 2001
+From: Andreas Beckmann <anbe@debian.org>
+Date: Mon, 7 Sep 2026 22:44:04 +0200
+Subject: [PATCH] backport drm_atomic_commit_struct_present changes from
+ 580.173.02
 
 ---
- conftest.sh                           | 75 +++++------------------
- nvidia-drm/nvidia-drm-crtc.c          | 12 ++--
- nvidia-drm/nvidia-drm-helper.c        | 21 +------
- nvidia-drm/nvidia-drm-helper.h        | 86 +++++++++++++++++++++++++++
- nvidia-drm/nvidia-drm-modeset.c       | 46 +++++++-------
- nvidia-drm/nvidia-drm-modeset.h       | 13 ++--
- nvidia-drm/nvidia-drm.Kbuild          |  3 +-
- nvidia-modeset/nvidia-modeset-linux.c |  9 ++-
- nvidia-uvm/uvm_pmm_gpu.c              |  4 +-
- nvidia/linux_nvswitch.c               | 11 +++-
- nvidia/os-interface.c                 |  6 +-
- 11 files changed, 164 insertions(+), 122 deletions(-)
+ conftest.sh                       | 26 ++++++++++
+ nvidia-drm/nvidia-drm-crtc.c      | 12 ++---
+ nvidia-drm/nvidia-drm-helper.c    | 11 +++--
+ nvidia-drm/nvidia-drm-helper.h    | 88 +++++++++++++++++++++++++++++++++
+ nvidia-drm/nvidia-drm-modeset.c   | 26 +++++-----
+ nvidia-drm/nvidia-drm-modeset.h   | 13 ++---
+ nvidia-drm/nvidia-drm.Kbuild      |  1 +
+ 7 files changed, 148 insertions(+), 29 deletions(-)
 
 diff --git a/conftest.sh b/conftest.sh
-index 2980a2b..47315d8 100755
+index b1c11e49..0dfcf015 100755
 --- a/conftest.sh
 +++ b/conftest.sh
-@@ -3024,25 +3024,6 @@ compile_test() {
-             compile_check_conftest "$CODE" "NV_DRM_MASTER_DROP_HAS_FROM_RELEASE_ARG" "" "types"
-         ;;
- 
--        drm_atomic_state_ref_counting)
--            #
--            # Determine if functions drm_atomic_state_get/put() are
--            # present.
--            #
--            # Added by commit 0853695c3ba4 ("drm: Add reference counting to
--            # drm_atomic_state") in v4.10 (2016-10-14)
--            #
--            CODE="
--            #if defined(NV_DRM_DRM_ATOMIC_H_PRESENT)
--            #include <drm/drm_atomic.h>
--            #endif
--            void conftest_drm_atomic_state_get(void) {
--                drm_atomic_state_get();
--            }"
--
--            compile_check_conftest "$CODE" "NV_DRM_ATOMIC_STATE_REF_COUNTING_PRESENT" "" "functions"
--        ;;
--
-         vm_ops_fault_removed_vma_arg)
+@@ -3695,9 +3695,14 @@ compile_test() {
+             # in v4.8 (2016-06-10).
              #
-             # Determine if vma.vm_ops.fault takes (vma, vmf), or just (vmf)
-@@ -3684,46 +3665,6 @@ compile_test() {
-             compile_check_conftest "$CODE" "NV_DRM_CONNECTOR_LIST_ITER_BEGIN_PRESENT" "" "functions"
-         ;;
- 
--        drm_atomic_helper_swap_state_has_stall_arg)
--            #
--            # Determine if drm_atomic_helper_swap_state() has 'stall' argument.
--            #
--            # drm_atomic_helper_swap_state() function prototype updated to take
--            # 'state' and 'stall' arguments by commit
--            # 5e84c2690b805caeff3b4c6c9564c7b8de54742d (drm/atomic-helper:
--            # Massage swap_state signature somewhat)
--            # in v4.8 (2016-06-10).
--            #
--            CODE="
--            #include <drm/drm_atomic_helper.h>
--            void conftest_drm_atomic_helper_swap_state_has_stall_arg(
--                    struct drm_atomic_state *state,
--                    bool stall) {
--                (void)drm_atomic_helper_swap_state(state, stall);
--            }"
--
--            compile_check_conftest "$CODE" "NV_DRM_ATOMIC_HELPER_SWAP_STATE_HAS_STALL_ARG" | append_conftest "types"
--
--            #
--            # Determine if drm_atomic_helper_swap_state() returns int.
--            #
--            # drm_atomic_helper_swap_state() function prototype
--            # updated to return int by commit
--            # c066d2310ae9bbc695c06e9237f6ea741ec35e43 (drm/atomic: Change
--            # drm_atomic_helper_swap_state to return an error.) in v4.14
--            # (2017-07-11).
--            #
--            CODE="
--            #include <drm/drm_atomic_helper.h>
--            int conftest_drm_atomic_helper_swap_state_return_int(
--                    struct drm_atomic_state *state,
--                    bool stall) {
--                return drm_atomic_helper_swap_state(state, stall);
--            }"
--
--            compile_check_conftest "$CODE" "NV_DRM_ATOMIC_HELPER_SWAP_STATE_RETURN_INT" | append_conftest "types"
--        ;;
--
-         pm_runtime_available)
+             CODE="
++            #include <linux/version.h>
+             #include <drm/drm_atomic_helper.h>
+             void conftest_drm_atomic_helper_swap_state_has_stall_arg(
++            #if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 2, 0)
++                    struct drm_atomic_commit *state,
++            #else
+                     struct drm_atomic_state *state,
++            #endif
+                     bool stall) {
+                 (void)drm_atomic_helper_swap_state(state, stall);
+             }"
+@@ -3714,9 +3719,14 @@ compile_test() {
+             # (2017-07-11).
              #
-             # Determine if struct dev_pm_info has the 'usage_count' field.
-@@ -5256,6 +5197,22 @@ compile_test() {
+             CODE="
++            #include <linux/version.h>
+             #include <drm/drm_atomic_helper.h>
+             int conftest_drm_atomic_helper_swap_state_return_int(
++            #if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 2, 0)
++                    struct drm_atomic_commit *state,
++            #else
+                     struct drm_atomic_state *state,
++            #endif
+                     bool stall) {
+                 return drm_atomic_helper_swap_state(state, stall);
+             }"
+@@ -5256,6 +5266,22 @@ compile_test() {
              compile_check_conftest "$CODE" "NV_IS_VMA_WRITE_LOCKED_HAS_MM_LOCK_SEQ_ARG" "" "types"
          ;;
  
@@ -118,7 +72,7 @@ index 2980a2b..47315d8 100755
          # specifying the relevant upstream Linux kernel commit.  Please
          # avoid specifying -rc kernels, and only use SHAs that actually exist
 diff --git a/nvidia-drm/nvidia-drm-crtc.c b/nvidia-drm/nvidia-drm-crtc.c
-index 6b90e3e..dbb193e 100644
+index ad3df224..6ab6a8bd 100644
 --- a/nvidia-drm/nvidia-drm-crtc.c
 +++ b/nvidia-drm/nvidia-drm-crtc.c
 @@ -287,15 +287,15 @@ static bool __is_async_flip_requested(const struct drm_plane *plane,
@@ -160,9 +114,18 @@ index 6b90e3e..dbb193e 100644
          drm_atomic_get_new_crtc_state(state, crtc);
  #endif
 diff --git a/nvidia-drm/nvidia-drm-helper.c b/nvidia-drm/nvidia-drm-helper.c
-index 88ecac7..e87dec9 100644
+index cc0134c1..282b4f48 100644
 --- a/nvidia-drm/nvidia-drm-helper.c
 +++ b/nvidia-drm/nvidia-drm-helper.c
+@@ -75,7 +75,7 @@ static void __nv_drm_framebuffer_put(struct drm_framebuffer *fb)
+  * nv_drm_for_each_crtc instead of drm_for_each_crtc to loop over all crtcs,
+  * use nv_drm_for_each_new_*_in_state instead of for_each_connector_in_state to loop
+  * over all modeset object states, and use drm_atomic_state_free() if
+- * drm_atomic_state_put() is not available.
++ * nv_drm_atomic_state_base_put() is not available.
+  *
+  * drm_atomic_helper_disable_all() is copied from
+  *     linux/drivers/gpu/drm/drm_atomic_helper.c @
 @@ -110,7 +110,7 @@ static void __nv_drm_framebuffer_put(struct drm_framebuffer *fb)
  int nv_drm_atomic_helper_disable_all(struct drm_device *dev,
                                       struct drm_modeset_acquire_ctx *ctx)
@@ -181,35 +144,30 @@ index 88ecac7..e87dec9 100644
      if (!state)
          return -ENOMEM;
  
-@@ -182,22 +182,7 @@ free:
+@@ -182,8 +182,8 @@ free:
         }
      }
  
 -#if defined(NV_DRM_ATOMIC_STATE_REF_COUNTING_PRESENT)
 -    drm_atomic_state_put(state);
--#else
--    if (ret != 0) {
--        drm_atomic_state_free(state);
--    } else {
--        /*
--         * In case of success, drm_atomic_commit() takes care to cleanup and
--         * free @state.
--         *
--         * Comment placed above drm_atomic_commit() says: The caller must not
--         * free or in any other way access @state. If the function fails then
--         * the caller must clean up @state itself.
--         */
--    }
--#endif
++#if defined(NV_DRM_ATOMIC_STATE_REF_COUNTING_PRESENT) || defined(NV_DRM_ATOMIC_COMMIT_STRUCT_PRESENT)
 +    nv_drm_atomic_state_base_put(state);
+ #else
+     if (ret != 0) {
+         drm_atomic_state_free(state);
+@@ -198,6 +198,7 @@ free:
+          */
+     }
+ #endif
++
      return ret;
  }
  
 diff --git a/nvidia-drm/nvidia-drm-helper.h b/nvidia-drm/nvidia-drm-helper.h
-index 5caecdc..b7de357 100644
+index ad71ea84..fd1c343c 100644
 --- a/nvidia-drm/nvidia-drm-helper.h
 +++ b/nvidia-drm/nvidia-drm-helper.h
-@@ -156,6 +156,92 @@ nv_drm_prime_pages_to_sg(struct drm_device *dev,
+@@ -156,6 +156,94 @@ nv_drm_prime_pages_to_sg(struct drm_device *dev,
  #include <drm/drm_atomic.h>
  #include <drm/drm_atomic_helper.h>
  
@@ -269,6 +227,7 @@ index 5caecdc..b7de357 100644
 +#endif
 +}
 +
++#if defined(NV_DRM_ATOMIC_STATE_REF_COUNTING_PRESENT) || defined(NV_DRM_ATOMIC_COMMIT_STRUCT_PRESENT)
 +static inline void
 +nv_drm_atomic_state_base_put(nv_drm_atomic_state_base_t *state)
 +{
@@ -278,6 +237,7 @@ index 5caecdc..b7de357 100644
 +    drm_atomic_state_put(state);
 +#endif
 +}
++#endif
 +
 +static inline void
 +nv_drm_atomic_state_base_default_clear(nv_drm_atomic_state_base_t *state)
@@ -303,7 +263,7 @@ index 5caecdc..b7de357 100644
                                       struct drm_modeset_acquire_ctx *ctx);
  
 diff --git a/nvidia-drm/nvidia-drm-modeset.c b/nvidia-drm/nvidia-drm-modeset.c
-index e3f89cb..4a264a9 100644
+index 0b9d87f7..09e44808 100644
 --- a/nvidia-drm/nvidia-drm-modeset.c
 +++ b/nvidia-drm/nvidia-drm-modeset.c
 @@ -44,21 +44,23 @@
@@ -382,58 +342,17 @@ index e3f89cb..4a264a9 100644
                           bool nonblock)
  {
      int ret = -EBUSY;
-@@ -449,7 +451,6 @@ int nv_drm_atomic_commit(struct drm_device *dev,
-         }
-     }
- 
--#if defined(NV_DRM_ATOMIC_HELPER_SWAP_STATE_HAS_STALL_ARG)
- 
-     /*
-      * nv_drm_atomic_commit_internal()
-@@ -461,18 +462,18 @@ int nv_drm_atomic_commit(struct drm_device *dev,
-      * expected.
-      */
- 
--#if defined(NV_DRM_ATOMIC_HELPER_SWAP_STATE_RETURN_INT)
-     ret = drm_atomic_helper_swap_state(state, false /* stall */);
-     if (WARN_ON(ret != 0)) {
-         return ret;
-     }
--#else
--    drm_atomic_helper_swap_state(state, false /* stall */);
--#endif
- 
--#else
--    drm_atomic_helper_swap_state(dev, state);
--#endif
-+    /*
-+     * Used to update legacy modeset state pointers to support UAPIs not updated
-+     * by the core atomic modeset infrastructure.
-+     *
-+     * Example: /sys/class/drm/<card connector>/enabled
-+     */
-+    drm_atomic_helper_update_legacy_modeset_state(dev, state);
- 
-     /*
-      * nv_drm_atomic_commit_internal() must not return failure after
-@@ -575,14 +576,9 @@ int nv_drm_atomic_commit(struct drm_device *dev,
+@@ -574,7 +576,7 @@ int nv_drm_atomic_commit(struct drm_device *dev,
  
  done:
  
 -#if defined(NV_DRM_ATOMIC_STATE_REF_COUNTING_PRESENT)
++#if defined(NV_DRM_ATOMIC_STATE_REF_COUNTING_PRESENT) || defined(NV_DRM_ATOMIC_COMMIT_STRUCT_PRESENT)
      /*
--     * If ref counting is present, state will be freed when the caller
--     * drops its reference after we return.
-+     * State will be freed when the caller drops its reference after we return.
-      */
--#else
--    drm_atomic_state_free(state);
--#endif
- 
-     return 0;
- }
+      * If ref counting is present, state will be freed when the caller
+      * drops its reference after we return.
 diff --git a/nvidia-drm/nvidia-drm-modeset.h b/nvidia-drm/nvidia-drm-modeset.h
-index 8cf25ad..67896d0 100644
+index 8cf25adf..67896d07 100644
 --- a/nvidia-drm/nvidia-drm-modeset.h
 +++ b/nvidia-drm/nvidia-drm-modeset.h
 @@ -27,20 +27,21 @@
@@ -465,111 +384,14 @@ index 8cf25ad..67896d0 100644
  
  void nv_drm_handle_flip_occurred(struct nv_drm_device *nv_dev,
 diff --git a/nvidia-drm/nvidia-drm.Kbuild b/nvidia-drm/nvidia-drm.Kbuild
-index 8ea7123..add4dbe 100644
+index 1ae1b5dd..d27bc309 100644
 --- a/nvidia-drm/nvidia-drm.Kbuild
 +++ b/nvidia-drm/nvidia-drm.Kbuild
-@@ -63,7 +63,6 @@ NV_CONFTEST_FUNCTION_COMPILE_TESTS += drm_reinit_primary_mode_group
- NV_CONFTEST_FUNCTION_COMPILE_TESTS += get_user_pages_remote
- NV_CONFTEST_FUNCTION_COMPILE_TESTS += get_user_pages
- NV_CONFTEST_FUNCTION_COMPILE_TESTS += drm_gem_object_lookup
--NV_CONFTEST_FUNCTION_COMPILE_TESTS += drm_atomic_state_ref_counting
- NV_CONFTEST_FUNCTION_COMPILE_TESTS += drm_driver_has_gem_prime_res_obj
- NV_CONFTEST_FUNCTION_COMPILE_TESTS += drm_atomic_helper_connector_dpms
- NV_CONFTEST_FUNCTION_COMPILE_TESTS += drm_connector_funcs_have_mode_in_name
-@@ -97,7 +96,6 @@ NV_CONFTEST_TYPE_COMPILE_TESTS += drm_atomic_helper_plane_destroy_state_has_plan
- NV_CONFTEST_TYPE_COMPILE_TESTS += drm_mode_object_find_has_file_priv_arg
- NV_CONFTEST_TYPE_COMPILE_TESTS += dma_buf_owner
- NV_CONFTEST_TYPE_COMPILE_TESTS += drm_connector_list_iter
--NV_CONFTEST_TYPE_COMPILE_TESTS += drm_atomic_helper_swap_state_has_stall_arg
- NV_CONFTEST_TYPE_COMPILE_TESTS += drm_driver_prime_flag_present
- NV_CONFTEST_TYPE_COMPILE_TESTS += vm_fault_t
- NV_CONFTEST_TYPE_COMPILE_TESTS += drm_gem_object_has_resv
-@@ -129,3 +127,4 @@ NV_CONFTEST_TYPE_COMPILE_TESTS += file_operations_fop_unsigned_offset_present
+@@ -128,3 +128,4 @@ NV_CONFTEST_TYPE_COMPILE_TESTS += drm_driver_has_date
+ NV_CONFTEST_TYPE_COMPILE_TESTS += file_operations_fop_unsigned_offset_present
  NV_CONFTEST_TYPE_COMPILE_TESTS += drm_connector_helper_funcs_mode_valid_has_const_mode_arg
  NV_CONFTEST_TYPE_COMPILE_TESTS += drm_fb_create_takes_format_info
- NV_CONFTEST_TYPE_COMPILE_TESTS += is_vma_write_locked_has_mm_lock_seq_arg
 +NV_CONFTEST_TYPE_COMPILE_TESTS += drm_atomic_commit_struct_present
-diff --git a/nvidia-modeset/nvidia-modeset-linux.c b/nvidia-modeset/nvidia-modeset-linux.c
-index 18a8002..7c5eeb1 100644
---- a/nvidia-modeset/nvidia-modeset-linux.c
-+++ b/nvidia-modeset/nvidia-modeset-linux.c
-@@ -389,7 +389,14 @@ int nvkms_strcmp(const char *s1, const char *s2)
- 
- char* nvkms_strncpy(char *dest, const char *src, size_t n)
- {
--    return strncpy(dest, src, n);
-+    // Rel. commit "string: Remove strncpy() from the kernel" (Kees Cook, 18 Jun 2026)
-+    // Open-coded strncpy().
-+    size_t i;
-+    for (i = 0; i < n && src[i] != '\0'; i++)
-+        dest[i] = src[i];
-+    for (; i < n; i++)
-+        dest[i] = '\0';
-+    return dest;
- }
- 
- void nvkms_usleep(NvU64 usec)
-diff --git a/nvidia-uvm/uvm_pmm_gpu.c b/nvidia-uvm/uvm_pmm_gpu.c
-index 41eec92..6d79030 100644
---- a/nvidia-uvm/uvm_pmm_gpu.c
-+++ b/nvidia-uvm/uvm_pmm_gpu.c
-@@ -2925,7 +2925,9 @@ static NV_STATUS init_chunk_split_cache_level(uvm_pmm_gpu_t *pmm, size_t level)
-             size_t size;
-             size_t align;
-             if (level == 0) {
--                strncpy(chunk_split_cache[level].name, "uvm_gpu_chunk_t", sizeof(chunk_split_cache[level].name) - 1);
-+                snprintf(chunk_split_cache[level].name,
-+                         sizeof(chunk_split_cache[level].name),
-+                         "uvm_gpu_chunk_t");
-                 size = sizeof(uvm_gpu_chunk_t);
-                 align = __alignof__(uvm_gpu_chunk_t);
-             } else {
-diff --git a/nvidia/linux_nvswitch.c b/nvidia/linux_nvswitch.c
-index 6974085..9fddb74 100644
---- a/nvidia/linux_nvswitch.c
-+++ b/nvidia/linux_nvswitch.c
-@@ -2012,7 +2012,7 @@ nvswitch_os_read_registry_dword
-         return -NVL_ERR_GENERIC;
-     }
- 
--    strncpy(regkey_val, regkey_val_start, regkey_val_len);
-+    memcpy(regkey_val, regkey_val_start, regkey_val_len);
-     regkey_val[regkey_val_len] = '\0';
- 
-     if (nvswitch_os_strtouint(regkey_val, data) != 0)
-@@ -2328,7 +2328,14 @@ nvswitch_os_strncpy
-     NvLength length
- )
- {
--    return strncpy(dest, src, length);
-+    // Rel. commit "string: Remove strncpy() from the kernel" (Kees Cook, 18 Jun 2026)
-+    // Open-coded strncpy().
-+    NvLength i;
-+    for (i = 0; i < length && src[i] != '\0'; i++)
-+        dest[i] = src[i];
-+    for (; i < length; i++)
-+        dest[i] = '\0';
-+    return dest;
- }
- 
- int
-diff --git a/nvidia/os-interface.c b/nvidia/os-interface.c
-index 91911b6..ca8abdb 100644
---- a/nvidia/os-interface.c
-+++ b/nvidia/os-interface.c
-@@ -645,8 +645,10 @@ NvU32 NV_API_CALL os_get_current_process(void)
- void NV_API_CALL os_get_current_process_name(char *buf, NvU32 len)
- {
-     task_lock(current);
--    strncpy(buf, current->comm, len - 1);
--    buf[len - 1] = '\0';
-+    if (strscpy(buf, current->comm, len) < 0) {
-+        // strscpy() returns -E2BIG on truncation, which is acceptable here.
-+    }
-+
-     task_unlock(current);
- }
- 
 -- 
-2.55.0
+2.39.5
 

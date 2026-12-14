@@ -1,23 +1,25 @@
-From cc0c84bebd9a19c03468626c855ae81a7ecc1cef Mon Sep 17 00:00:00 2001
-From: Fede2782 <78815152+Fede2782@users.noreply.github.com>
-Date: Tue, 30 Jun 2026 20:32:38 +0000
-Subject: [PATCH] nvidia 470xx VMA_LOCK_OFFSET
+From 0e2e2755610508d209b61df0256f74541d6808f7 Mon Sep 17 00:00:00 2001
+From: Andreas Beckmann <anbe@debian.org>
+Date: Sat, 12 Sep 2026 03:50:44 +0200
+Subject: [PATCH] backport is_vma_write_locked_has_mm_lock_seq_arg changes from
+ 580.142
 
 ---
- common/inc/nv-mm.h           | 10 ++++++++++
- conftest.sh                  | 20 ++++++++++++++++++++
- nvidia-drm/nvidia-drm.Kbuild |  1 +
- nvidia/nv-mmap.c             | 16 +++++++++++-----
- 4 files changed, 42 insertions(+), 5 deletions(-)
+ common/inc/nv-mm.h   | 10 ++++++++++
+ conftest.sh          | 20 ++++++++++++++++++++
+ nvidia/nv-mmap.c     | 17 ++++++++++++-----
+ nvidia/nvidia.Kbuild |  1 +
+ 4 files changed, 43 insertions(+), 5 deletions(-)
 
 diff --git a/common/inc/nv-mm.h b/common/inc/nv-mm.h
-index d622a43..d7da9d5 100644
+index d622a43d..0d27d55a 100644
 --- a/common/inc/nv-mm.h
 +++ b/common/inc/nv-mm.h
-@@ -278,6 +278,16 @@ static inline void nv_vma_flags_clear_word(struct vm_area_struct *vma, unsigned
+@@ -276,6 +276,16 @@ static inline void nv_vma_flags_clear_word(struct vm_area_struct *vma, unsigned
+     ACCESS_PRIVATE(vma, __vm_flags) &= ~flags;
+ #endif
  }
- #endif // !NV_CAN_CALL_VMA_START_WRITE
- 
++
 +static inline int nv_is_vma_write_locked(struct vm_area_struct *vma, unsigned int *mm_lock_seq)
 +{
 +#if defined(NV_IS_VMA_WRITE_LOCKED_HAS_MM_LOCK_SEQ_ARG)
@@ -27,12 +29,11 @@ index d622a43..d7da9d5 100644
 +    return __is_vma_write_locked(vma);
 +#endif
 +}
-+
+ #endif // !NV_CAN_CALL_VMA_START_WRITE
+ 
  #include <linux/version.h>
- #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 0, 0)
- typedef unsigned long vm_flags_t;
 diff --git a/conftest.sh b/conftest.sh
-index 8e7aa07..2980a2b 100755
+index fe3c36ff..b1c11e49 100755
 --- a/conftest.sh
 +++ b/conftest.sh
 @@ -5236,6 +5236,26 @@ compile_test() {
@@ -62,30 +63,21 @@ index 8e7aa07..2980a2b 100755
          # When adding a new conftest entry, please use the correct format for
          # specifying the relevant upstream Linux kernel commit.  Please
          # avoid specifying -rc kernels, and only use SHAs that actually exist
-diff --git a/nvidia-drm/nvidia-drm.Kbuild b/nvidia-drm/nvidia-drm.Kbuild
-index 1ae1b5d..8ea7123 100644
---- a/nvidia-drm/nvidia-drm.Kbuild
-+++ b/nvidia-drm/nvidia-drm.Kbuild
-@@ -128,3 +128,4 @@ NV_CONFTEST_TYPE_COMPILE_TESTS += drm_driver_has_date
- NV_CONFTEST_TYPE_COMPILE_TESTS += file_operations_fop_unsigned_offset_present
- NV_CONFTEST_TYPE_COMPILE_TESTS += drm_connector_helper_funcs_mode_valid_has_const_mode_arg
- NV_CONFTEST_TYPE_COMPILE_TESTS += drm_fb_create_takes_format_info
-+NV_CONFTEST_TYPE_COMPILE_TESTS += is_vma_write_locked_has_mm_lock_seq_arg
 diff --git a/nvidia/nv-mmap.c b/nvidia/nv-mmap.c
-index 1611d99..3727dd3 100644
+index 1611d99c..5a780273 100644
 --- a/nvidia/nv-mmap.c
 +++ b/nvidia/nv-mmap.c
-@@ -799,16 +799,22 @@ void NV_API_CALL nv_set_safe_to_mmap_locked(
-     nvl->safe_to_mmap = safe_to_mmap;
+@@ -800,15 +800,22 @@ void NV_API_CALL nv_set_safe_to_mmap_locked(
  }
  
+ #if !NV_CAN_CALL_VMA_START_WRITE
++
 +#if defined(VM_REFCNT_EXCLUDE_READERS_FLAG)
 +#define NV_VMA_LOCK_OFFSET VM_REFCNT_EXCLUDE_READERS_FLAG
 +#else
 +#define NV_VMA_LOCK_OFFSET VMA_LOCK_OFFSET
 +#endif
 +
- #if !NV_CAN_CALL_VMA_START_WRITE
  static NvBool nv_vma_enter_locked(struct vm_area_struct *vma, NvBool detaching)
  {
 -    NvU32 tgt_refcnt = VMA_LOCK_OFFSET;
@@ -100,7 +92,7 @@ index 1611d99..3727dd3 100644
      {
          return NV_FALSE;
      }
-@@ -838,7 +844,7 @@ static NvBool nv_vma_enter_locked(struct vm_area_struct *vma, NvBool detaching)
+@@ -838,7 +845,7 @@ static NvBool nv_vma_enter_locked(struct vm_area_struct *vma, NvBool detaching)
      if (interrupted)
      {
          // Clean up on error: release refcount and dep_map
@@ -109,7 +101,7 @@ index 1611d99..3727dd3 100644
          rwsem_release(&vma->vmlock_dep_map, _RET_IP_);
          return NV_FALSE;
      }
-@@ -854,7 +860,7 @@ void nv_vma_start_write(struct vm_area_struct *vma)
+@@ -854,7 +861,7 @@ void nv_vma_start_write(struct vm_area_struct *vma)
  {
      NvU32 mm_lock_seq;
      NvBool locked;
@@ -118,7 +110,7 @@ index 1611d99..3727dd3 100644
          return;
  
      locked = nv_vma_enter_locked(vma, NV_FALSE);
-@@ -863,7 +869,7 @@ void nv_vma_start_write(struct vm_area_struct *vma)
+@@ -863,7 +870,7 @@ void nv_vma_start_write(struct vm_area_struct *vma)
      if (locked)
      {
          NvBool detached;
@@ -127,6 +119,18 @@ index 1611d99..3727dd3 100644
          rwsem_release(&vma->vmlock_dep_map, _RET_IP_);
          WARN_ON_ONCE(detached);
      }
+diff --git a/nvidia/nvidia.Kbuild b/nvidia/nvidia.Kbuild
+index b9bb6bc1..6828106c 100644
+--- a/nvidia/nvidia.Kbuild
++++ b/nvidia/nvidia.Kbuild
+@@ -220,6 +220,7 @@ NV_CONFTEST_TYPE_COMPILE_TESTS += acpi_fadt_low_power_s0
+ NV_CONFTEST_TYPE_COMPILE_TESTS += mm_has_mmap_lock
+ NV_CONFTEST_TYPE_COMPILE_TESTS += pci_channel_state
+ NV_CONFTEST_TYPE_COMPILE_TESTS += num_registered_fb
++NV_CONFTEST_TYPE_COMPILE_TESTS += is_vma_write_locked_has_mm_lock_seq_arg
+ 
+ NV_CONFTEST_GENERIC_COMPILE_TESTS += dom0_kernel_present
+ NV_CONFTEST_GENERIC_COMPILE_TESTS += nvidia_vgpu_kvm_build
 -- 
-2.43.0
+2.39.5
 

@@ -1,4 +1,4 @@
-From 99ab934ea6c41b1adda5a5aa1c1f45f2ebcfb990 Mon Sep 17 00:00:00 2001
+From 4b20c0e54747f1facfc71feb54c3d63870d7109c Mon Sep 17 00:00:00 2001
 From: Andreas Beckmann <anbe@debian.org>
 Date: Tue, 27 Jan 2026 18:09:15 +0100
 Subject: [PATCH] backport nv_in_hardirq changes from 580.119.02
@@ -9,12 +9,12 @@ Subject: [PATCH] backport nv_in_hardirq changes from 580.119.02
  2 files changed, 16 insertions(+), 3 deletions(-)
 
 diff --git a/common/inc/nv-time.h b/common/inc/nv-time.h
-index 01333830..ba44e5a1 100644
+index 01333830..46740caa 100644
 --- a/common/inc/nv-time.h
 +++ b/common/inc/nv-time.h
-@@ -42,6 +42,19 @@ struct timespec64 {
- };
- #endif
+@@ -35,6 +35,19 @@
+ #define NV_MAX_ISR_DELAY_MS           (NV_MAX_ISR_DELAY_US / 1000)
+ #define NV_NSECS_TO_JIFFIES(nsec)     ((nsec) * HZ / 1000000000)
  
 +/*
 + * in_hardirq() was added in v5.11-rc1 (2020-12-15) to replace in_irq().
@@ -29,9 +29,9 @@ index 01333830..ba44e5a1 100644
 +#endif
 +}
 +
- #if !defined(NV_KTIME_GET_RAW_TS64_PRESENT)
- static inline void ktime_get_raw_ts64(struct timespec64 *ts64)
- {
+ #if !defined(NV_TIMESPEC64_PRESENT)
+ struct timespec64 {
+     __s64 tv_sec;
 @@ -141,7 +154,7 @@ static inline NV_STATUS nv_sleep_us(unsigned int us)
      ktime_get_real_ts64(&tm1);
  #endif
