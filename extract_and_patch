@@ -64,22 +64,22 @@ bashisms.patch
 0077-backport-vma_flags_set_word-changes-from-580.126.09.patch
 0078-backport-vma_flags_set_word-changes-from-580.126.09-.patch
 0079-backport-dma_map_ops_has_map_phys-changes-from-580.1.patch
-0080-backport-for_each_-_plane_in_state-changes-from-580..patch
-0081-support-fallback-for-for_each_-_plane_in_state.patch
-0082-backport-for_each_-_crtc_in_state-changes-from-580.1.patch
-0083-support-fallback-for-for_each_-_crtc_in_state.patch
+0080-backport-for_each_-_connector_in_state-changes-from-.patch
+0081-backport-for_each_-_crtc_in_state-changes-from-535.3.patch
+0082-backport-for_each_-_plane_in_state-changes-from-535..patch
+0083-backport-dma_fence_signal-changes-from-535.309.01.patch
+0084-backport-is_vma_write_locked_has_mm_lock_seq_arg-cha.patch
+0086-backport-acpi-changes-from-510.85.02.patch
+0087-backport-drm_atomic_commit_struct_present-changes-fr.patch
+0088-backport-strncpy-changes-from-580.178.04.patch
+0089-backport-strncpy-changes-from-580.178.04-uvm-part.patch
+0090-backport-MODULE_DESCRIPTION-changes-from-580.159.03.patch
+0091-backport-MODULE_DESCRIPTION-changes-from-580.159.03-.patch
 conftest-verbose.patch
 use-kbuild-compiler.patch
 use-kbuild-flags.patch
 conftest-prefer-arch-headers.patch
-nvidia-470xx-MODULE_DESCRIPTION.patch
 enable-drm-modeset-by-default.patch
-nvidia-470xx-VMA_LOCK_OFFSET.patch
-nvidia-470xx-fix-linux-7.0.patch
-gcc-14.patch
-nvidia-UBSAN.patch
-nvidia-470xx-fix-linux-7.2.v5.patch
-nvidia-470xx-fix-linux-7.3.patch
 "
 
 for patch in $PATCHES; do
