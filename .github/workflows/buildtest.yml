@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        kernel: [legacy, ubuntu-lts, ubuntu-lts-hwe, ubuntu-lts-hwe-edge, ubuntu-lts-preview]
+        kernel: [legacy, ubuntu-lts, ubuntu-lts-hwe, ubuntu-lts-hwe-edge, ubuntu-lts-preview, ubuntu-latest]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
